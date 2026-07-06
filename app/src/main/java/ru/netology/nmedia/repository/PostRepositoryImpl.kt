@@ -1,14 +1,18 @@
 package ru.netology.nmedia.repository
 
+import android.content.Context
 import androidx.paging.ExperimentalPagingApi
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.TerminalSeparatorType
 import androidx.paging.insertSeparators
 import androidx.paging.map
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
+import ru.netology.nmedia.R
 import ru.netology.nmedia.api.ApiService
 import ru.netology.nmedia.dao.PostDao
 import ru.netology.nmedia.dao.PostRemoteKeyDao
@@ -26,6 +30,7 @@ import javax.inject.Singleton
 
 @Singleton
 class PostRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val postDao: PostDao,
     private val apiService: ApiService,
     postRemoteKeyDao: PostRemoteKeyDao,
@@ -45,15 +50,15 @@ class PostRepositoryImpl @Inject constructor(
     ).flow.map { pagingData ->
         pagingData
             .map(PostEntity::toDto)
-            .insertSeparators { before, after ->
+            .insertSeparators(TerminalSeparatorType.SOURCE_COMPLETE) { before, after ->
                 val post = after as? Post ?: return@insertSeparators null
-                val period = period(post.published)
+                val p = period(post.published)
                 if (before == null) {
-                    return@insertSeparators separator(period)
+                    return@insertSeparators separator(p)
                 }
                 val beforePost = before as? Post ?: return@insertSeparators null
-                if (period(beforePost.published) != period) {
-                    separator(period)
+                if (period(beforePost.published) != p) {
+                    separator(p)
                 } else {
                     null
                 }
@@ -72,9 +77,9 @@ class PostRepositoryImpl @Inject constructor(
     }
 
     private fun separator(period: Int) = when (period) {
-        0 -> DateSeparator(-1, "Сегодня")
-        1 -> DateSeparator(-2, "Вчера")
-        else -> DateSeparator(-3, "На прошлой неделе")
+        0 -> DateSeparator(-1, context.getString(R.string.separator_today))
+        1 -> DateSeparator(-2, context.getString(R.string.separator_yesterday))
+        else -> DateSeparator(-3, context.getString(R.string.separator_last_week))
     }
 
     override suspend fun getAll() = Unit
