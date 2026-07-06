@@ -31,10 +31,6 @@ class PostRemoteMediator(
 
     override suspend fun load(loadType: LoadType, state: PagingState<Int, PostEntity>): MediatorResult {
         return try {
-            if (loadType == LoadType.PREPEND) {
-                return MediatorResult.Success(endOfPaginationReached = true)
-            }
-
             val response = when (loadType) {
                 LoadType.REFRESH -> {
                     if (postDao.isEmpty()) {
@@ -44,11 +40,14 @@ class PostRemoteMediator(
                         service.getAfter(id, state.config.pageSize)
                     }
                 }
+                LoadType.PREPEND -> {
+                    val id = postRemoteKeyDao.max() ?: return MediatorResult.Success(false)
+                    service.getAfter(id, state.config.pageSize)
+                }
                 LoadType.APPEND -> {
                     val id = postRemoteKeyDao.min() ?: return MediatorResult.Success(false)
                     service.getBefore(id, state.config.pageSize)
                 }
-                else -> error("")
             }
             if (!response.isSuccessful) {
                 throw ApiError(response.code(), response.message())
@@ -88,6 +87,15 @@ class PostRemoteMediator(
                         }
                     }
 
+                    LoadType.PREPEND -> {
+                        postRemoteKeyDao.insert(
+                            PostRemoteKeyEntity(
+                                PostRemoteKeyEntity.KeyType.AFTER,
+                                body.first().id,
+                            ),
+                        )
+                    }
+
                     LoadType.APPEND -> {
                         postRemoteKeyDao.insert(
                             PostRemoteKeyEntity(
@@ -96,8 +104,6 @@ class PostRemoteMediator(
                             ),
                         )
                     }
-
-                    else -> {}
                 }
 
                 postDao.insert(body.map(PostEntity::fromDto))
