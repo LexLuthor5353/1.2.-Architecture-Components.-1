@@ -4,6 +4,7 @@ import androidx.paging.ExperimentalPagingApi
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.insertSeparators
 import androidx.paging.map
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -13,6 +14,8 @@ import ru.netology.nmedia.dao.PostDao
 import ru.netology.nmedia.dao.PostRemoteKeyDao
 import ru.netology.nmedia.db.AppDb
 import ru.netology.nmedia.dto.Attachment
+import ru.netology.nmedia.dto.DateSeparator
+import ru.netology.nmedia.dto.FeedItem
 import ru.netology.nmedia.dto.Media
 import ru.netology.nmedia.dto.MediaUpload
 import ru.netology.nmedia.dto.Post
@@ -30,7 +33,7 @@ class PostRepositoryImpl @Inject constructor(
 ) : PostRepository {
 
     @OptIn(ExperimentalPagingApi::class)
-    override val data: Flow<PagingData<Post>> = Pager(
+    override val data: Flow<PagingData<FeedItem>> = Pager(
         config = PagingConfig(pageSize = 5, enablePlaceholders = false),
         pagingSourceFactory = postDao::pagingSource,
         remoteMediator = PostRemoteMediator(
@@ -39,7 +42,40 @@ class PostRepositoryImpl @Inject constructor(
             postRemoteKeyDao = postRemoteKeyDao,
             addDb = addDb,
         )
-    ).flow.map { it.map(PostEntity::toDto) }
+    ).flow.map { pagingData ->
+        pagingData
+            .map(PostEntity::toDto)
+            .insertSeparators { before, after ->
+                val post = after as? Post ?: return@insertSeparators null
+                val period = period(post.published)
+                if (before == null) {
+                    return@insertSeparators separator(period)
+                }
+                val beforePost = before as? Post ?: return@insertSeparators null
+                if (period(beforePost.published) != period) {
+                    separator(period)
+                } else {
+                    null
+                }
+            }
+    }
+
+    private fun period(published: Long): Int {
+        val now = System.currentTimeMillis() / 1000
+        val diff = now - published
+        val day = 86_400L
+        return when {
+            diff < day -> 0
+            diff < day * 2 -> 1
+            else -> 2
+        }
+    }
+
+    private fun separator(period: Int) = when (period) {
+        0 -> DateSeparator(-1, "Сегодня")
+        1 -> DateSeparator(-2, "Вчера")
+        else -> DateSeparator(-3, "На прошлой неделе")
+    }
 
     override suspend fun getAll() = Unit
 
@@ -52,7 +88,7 @@ class PostRepositoryImpl @Inject constructor(
             post
         }
         val toSave = if (withPhoto.id == 0L) {
-            withPhoto.copy(published = System.currentTimeMillis())
+            withPhoto.copy(published = System.currentTimeMillis() / 1000)
         } else {
             withPhoto
         }

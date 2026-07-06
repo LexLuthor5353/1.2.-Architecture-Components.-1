@@ -10,6 +10,9 @@ import androidx.recyclerview.widget.RecyclerView
 import ru.netology.nmedia.BuildConfig
 import ru.netology.nmedia.R
 import ru.netology.nmedia.databinding.CardPostBinding
+import ru.netology.nmedia.databinding.CardSeparatorBinding
+import ru.netology.nmedia.dto.DateSeparator
+import ru.netology.nmedia.dto.FeedItem
 import ru.netology.nmedia.dto.Post
 import ru.netology.nmedia.view.loadCircleCrop
 
@@ -22,17 +25,45 @@ interface OnInteractionListener {
 
 class PostsAdapter(
     private val onInteractionListener: OnInteractionListener,
-) : PagingDataAdapter<Post, PostViewHolder>(PostDiffCallback()) {
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PostViewHolder {
-        val binding = CardPostBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return PostViewHolder(binding, onInteractionListener)
+) : PagingDataAdapter<FeedItem, RecyclerView.ViewHolder>(PostDiffCallback()) {
+
+    override fun getItemViewType(position: Int): Int =
+        when (getItem(position)) {
+            is Post -> R.layout.card_post
+            is DateSeparator -> R.layout.card_separator
+            else -> error("непонятный тип")
+        }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return when (viewType) {
+            R.layout.card_post -> {
+                val binding = CardPostBinding.inflate(inflater, parent, false)
+                PostViewHolder(binding, onInteractionListener)
+            }
+            R.layout.card_separator -> {
+                val binding = CardSeparatorBinding.inflate(inflater, parent, false)
+                SeparatorViewHolder(binding)
+            }
+            else -> error("непонятный layout $viewType")
+        }
     }
 
-    override fun onBindViewHolder(holder: PostViewHolder, position: Int) {
-        // FIXME: students will do in HW
-        getItem(position)?.let {
-            holder.bind(it)
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val item = getItem(position)) {
+            is Post -> (holder as PostViewHolder).bind(item)
+            is DateSeparator -> (holder as SeparatorViewHolder).bind(item)
+            null -> {}
         }
+    }
+}
+
+class SeparatorViewHolder(
+    private val binding: CardSeparatorBinding,
+) : RecyclerView.ViewHolder(binding.root) {
+
+    fun bind(separator: DateSeparator) {
+        binding.separator.text = separator.text
     }
 }
 
@@ -55,7 +86,6 @@ class PostViewHolder(
             menu.setOnClickListener {
                 PopupMenu(it.context, it).apply {
                     inflate(R.menu.options_post)
-                    // TODO: if we don't have other options, just remove dots
                     menu.setGroupVisible(R.id.owned, post.ownedByMe)
                     setOnMenuItemClickListener { item ->
                         when (item.itemId) {
@@ -67,7 +97,6 @@ class PostViewHolder(
                                 onInteractionListener.onEdit(post)
                                 true
                             }
-
                             else -> false
                         }
                     }
@@ -85,12 +114,12 @@ class PostViewHolder(
     }
 }
 
-class PostDiffCallback : DiffUtil.ItemCallback<Post>() {
-    override fun areItemsTheSame(oldItem: Post, newItem: Post): Boolean {
+class PostDiffCallback : DiffUtil.ItemCallback<FeedItem>() {
+    override fun areItemsTheSame(oldItem: FeedItem, newItem: FeedItem): Boolean {
+        if (oldItem::class != newItem::class) return false
         return oldItem.id == newItem.id
     }
 
-    override fun areContentsTheSame(oldItem: Post, newItem: Post): Boolean {
-        return oldItem == newItem
-    }
+    override fun areContentsTheSame(oldItem: FeedItem, newItem: FeedItem): Boolean =
+        oldItem == newItem
 }
